@@ -2,8 +2,7 @@
 
 Control your Elgato Key Light from your BUSY Bar: turn it on and off, set brightness and color temperature with
 the wheel, and switch between four presets. The app runs on the BUSY Bar itself and talks to the light over your
-network. Changing the light currently needs a small relay running on a computer on your network (a BUSY Bar firmware
-limitation — see [Setup](#setup)); seeing its status does not.
+network.
 
 > [!NOTE]
 > So far the app has only run on the BUSY Bar Emulator, the BUSY Bar's firmware running on a computer, never on a
@@ -27,16 +26,10 @@ limitation — see [Setup](#setup)); seeing its status does not.
    the app needs the number.
 2. **Install the app** on your BUSY Bar: [build it from source](#building-from-source), or take
    `me.arne.keylight-remote-<version>.tgz` from a release and [install that](#installing-a-release).
-3. **Run the relay.** To change the light, start `tools/http11-relay.mjs` on a computer on your network, pointed at the
-   light: `node tools/http11-relay.mjs --light 192.168.1.20`. It re-sends the app's requests to the light over
-   HTTP/1.1, because the BUSY Bar sends HTTP/1.0 and a Key Light rejects changes over it
-   ([details](#changing-the-light-needs-a-relay)). The relay is one file and needs only Node 20 or newer, nothing
-   installed. The light can only be changed while it runs, so put it on a computer that stays on, and give that
-   computer a fixed IP address too. Skip this if you only want to see the light's status.
-4. **Enter the address.** Open your BUSY Bar's web interface (its IP address in a browser), go to the app's settings
-   and set **Key Light IP address** to the computer running the relay, e.g. `192.168.1.50`. (Without a relay, point it
-   at the light itself, e.g. `192.168.1.20` — status only.) Add a port only if you changed it from 9123.
-5. **Start the app** from APPS on your BUSY Bar.
+3. **Enter the address.** Open your BUSY Bar's web interface (its IP address in a browser), go to the app's settings
+   and set **Key Light IP address** to the light's address, e.g. `192.168.1.20`. Add a port only if you changed it
+   from 9123.
+4. **Start the app** from APPS on your BUSY Bar.
 
 The BUSY Bar and the light have to be on the same network. Key Lights only connect to 2.4 GHz Wi-Fi.
 
@@ -95,9 +88,8 @@ The app can read its settings but not change them, so presets are set in the set
 | **Connecting** for a while | The app is waiting for the light's first answer, which can take up to 5 seconds. |
 | **No light**, or a red bar | The light doesn't answer. Check that it's powered and on the network, and that the address in the settings is still right. The back display shows the exact error. |
 | *Inactivity timeout* on the back | Nothing answered at that address. The light may have a new address, or it's on another network. |
-| *socket error* on the back | The connection was refused or dropped. Check the address and port. With a relay: check that it's running. |
-| A value jumps back, *Last change failed: HTTP 400* on the back | The light refused the change because it came straight from the BUSY Bar. Run the relay and point the app at it, see [Changing the light needs a relay](#changing-the-light-needs-a-relay). |
-| *HTTP 502* on the back | The relay runs but can't reach the light. Check the address after `--light` and that the light is powered. |
+| *socket error* on the back | The connection was refused or dropped. Check the address and port. |
+| A value jumps back, *Last change failed: HTTP 400* on the back | The light refused the change, most likely because the BUSY Bar's firmware still sends HTTP/1.0. Update the BUSY Bar, see [BUSY Bar firmware](#busy-bar-firmware). |
 
 While the light doesn't answer, the app tries again less often, up to every 30 seconds, and picks up as soon as it's
 back.
@@ -111,33 +103,12 @@ On the BUSY Bar's side the app has only run on the BUSY Bar Emulator (firmware 1
 against a simulated light, the one in [Testing without a light](#testing-without-a-light). It has not run on a real
 BUSY Bar yet.
 
-### Changing the light needs a relay
+### BUSY Bar firmware
 
-A real Key Light Air rejects a change (`PUT`) sent over HTTP/1.0 with `400 Bad Request`, and the BUSY Bar (and the
-emulator) always sends HTTP/1.0. Reads (`GET`) are fine, so the app shows the light but can't change it on its own.
-
-The app can't work around this itself: the firmware percent-encodes anything unusual in the URL, so a crafted request
-target can't smuggle the version past it (verified by compiling the firmware's own `url.c` and by the light returning
-400 for the resulting bytes). The proper fix is for the firmware to send HTTP/1.1
-([busybar-firmware#1125](https://github.com/busy-app/busybar-firmware/issues/1125)).
-
-Until then, put `tools/http11-relay.mjs` between the app and the light. It takes the app's requests and re-sends each
-to the light over HTTP/1.1, so changes work — from a real BUSY Bar or the emulator.
-
-```sh
-node tools/http11-relay.mjs --light 192.168.1.20    # relay on :9123 -> light at 192.168.1.20
-busy-emulator allow-local 9123                      # with the emulator: let the app reach the relay
-```
-
-Then set the app's **Key Light IP address** to the address where the relay listens (that computer's LAN IP). With the
-emulator, the relay can run on the same computer.
-
-The relay only passes requests on to the one light it was started with. Like the light itself, it has no password:
-anyone on your network who can reach it can change the light. It listens on all of the computer's network interfaces;
-`--host <address>` narrows that down.
-
-To keep it running, start it with whatever your system uses for services: a launchd agent on macOS, a systemd unit on
-Linux, or a process manager such as pm2.
+Changing the light needs a BUSY Bar firmware that sends requests over HTTP/1.1
+([busybar-firmware#1125](https://github.com/busy-app/busybar-firmware/issues/1125)). A Key Light rejects a change sent
+over HTTP/1.0, which older firmware uses, with `400 Bad Request`; on such firmware the app shows the light but can't
+change it.
 
 ## Installing a release
 
@@ -172,8 +143,8 @@ computer; the `busy-emulator` commands in this file and in [AGENTS.md](AGENTS.md
 ## Testing without a light
 
 `tools/fake-light.mjs` is a fake Key Light, posing as a Key Light Air. It answers like a real one and can be told to
-misbehave while it runs. It needs only Node. Like the relay it listens on all network interfaces, so stop it when
-you're done.
+misbehave while it runs. It needs only Node. It listens on all network interfaces, so stop it when you're
+done.
 
 ```sh
 npm run fake-light    # the light on port 9123, its control port on 127.0.0.1:9124
@@ -204,9 +175,8 @@ curl -d 'clear' localhost:9124                   # back to normal
 | `clear`, `status`, `help` | |
 
 A fault takes `only=get|put`, `times=<n>` (the next n requests, then it recovers) and `rate=<0..1>` (that share of
-requests). `--help` lists the start options, e.g. `--name` and `--port`. By default the fake accepts HTTP/1.0 so the
-emulator can change it; `--reject-http10` makes it refuse HTTP/1.0 PUTs like a real Key Light Air, so you can test the
-relay (see [Changing the light needs a relay](#changing-the-light-needs-a-relay)).
+requests). `--help` lists the start options, e.g. `--name` and `--port`. Like a real Key
+Light Air, the fake refuses a change sent over HTTP/1.0.
 
 ## CI and releases
 

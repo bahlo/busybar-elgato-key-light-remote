@@ -15,7 +15,7 @@ describe("baseUrl", () => {
   });
 
   it("takes a host name", () => {
-    expect(baseUrl("relay.lan")).toBe("http://relay.lan:9123");
+    expect(baseUrl("light.lan")).toBe("http://light.lan:9123");
   });
 
   it.each(["", "   ", "192.168.1.20/elgato", "a b", "[::1]", "192.168.1.20:0", "192.168.1.20:65536", "192.168.1.20:"])(

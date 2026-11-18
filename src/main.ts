@@ -212,13 +212,10 @@ function main(): void {
       state.writeError = null;
       adopt(answer);
     } catch (err) {
-      // An HTTP status means the light (or the relay) answered and refused: it is reachable, only the change failed.
+      // An HTTP status means the light answered and refused: it is reachable, only the change failed.
       if (err instanceof LightError && err.status !== null) report(err);
       else fail(err);
-      state.writeError =
-        err instanceof LightError && err.status === 400
-          ? "HTTP 400. A Key Light refuses changes sent by a BUSY Bar directly: run the relay, see the README."
-          : message(err);
+      state.writeError = message(err);
       // The light did not take the change: show what it last said, unless newer changes are on their way.
       if (!Object.keys(pending).length && confirmed) {
         state.light = { ...confirmed };
